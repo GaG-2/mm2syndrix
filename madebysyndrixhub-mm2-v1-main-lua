@@ -1,0 +1,196 @@
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+pcall(function()
+    game.CoreGui:FindFirstChild("Rayfield"):Destroy()
+end)
+
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "MURDER MYSTERY 2 | SCRIPT BY SYNDRIXHUB",
+    LoadingTitle = "MURDER MYSTERY SCRIPT",
+    LoadingSubtitle = "MADE BY SYNDRIXHUB",
+    ConfigurationSaving = { Enabled = false },
+    Discord = {
+        Enabled = true,
+        Invite = "fvWTbRZFTV",
+        RememberJoins = true
+    },
+    KeySystem = false
+})
+
+local autoFarmEnabled = false
+local autoResetEnabled = false
+local antiAFKEnabled = false
+local farmSpeed = 20
+
+local farming = false
+local bag_full = false
+local resetting = false
+local start_position
+
+local function getChar()
+    return player.Character or player.CharacterAdded:Wait()
+end
+
+local function getHRP()
+    return getChar():WaitForChild("HumanoidRootPart")
+end
+
+local Gameplay = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Gameplay")
+local CoinCollected = Gameplay:WaitForChild("CoinCollected")
+local RoundStart = Gameplay:WaitForChild("RoundStart")
+local RoundEnd = Gameplay:WaitForChild("RoundEndFade")
+
+RoundStart.OnClientEvent:Connect(function()
+    farming = true
+    start_position = getHRP().CFrame
+end)
+
+RoundEnd.OnClientEvent:Connect(function()
+    farming = false
+end)
+
+CoinCollected.OnClientEvent:Connect(function(_, current, max)
+    if autoResetEnabled and current == max and not resetting then
+        resetting = true
+        bag_full = true
+
+        if start_position then
+            TweenService:Create(
+                getHRP(),
+                TweenInfo.new(1.5, Enum.EasingStyle.Linear),
+                { CFrame = start_position }
+            ):Play()
+        end
+
+        task.wait(0.5)
+        player.Character.Humanoid.Health = 0
+        player.CharacterAdded:Wait()
+        task.wait(1)
+        bag_full = false
+        resetting = false
+    end
+end)
+
+local function getNearestCoin()
+    local hrp = getHRP()
+    local closest, dist = nil, math.huge
+
+    for _, map in pairs(Workspace:GetChildren()) do
+        if map:FindFirstChild("CoinContainer") then
+            for _, coin in pairs(map.CoinContainer:GetChildren()) do
+                if coin:IsA("BasePart") and coin:FindFirstChild("TouchInterest") then
+                    local d = (hrp.Position - coin.Position).Magnitude
+                    if d < dist then
+                        closest, dist = coin, d
+                    end
+                end
+            end
+        end
+    end
+
+    return closest, dist
+end
+
+task.spawn(function()
+    while task.wait(0.2) do
+        if autoFarmEnabled and farming and not bag_full then
+            local coin, dist = getNearestCoin()
+            if coin then
+                local hrp = getHRP()
+                if dist > 150 then
+                    hrp.CFrame = coin.CFrame
+                else
+                    local tween = TweenService:Create(
+                        hrp,
+                        TweenInfo.new(dist / farmSpeed, Enum.EasingStyle.Linear),
+                        { CFrame = coin.CFrame }
+                    )
+                    tween:Play()
+                    repeat task.wait()
+                    until not coin:FindFirstChild("TouchInterest")
+                        or not autoFarmEnabled
+                        or not farming
+                    tween:Cancel()
+                end
+            end
+        end
+    end
+end)
+
+local function enableAntiAFK()
+    player.Idled:Connect(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end)
+end
+
+local MainTab = Window:CreateTab("AutoFarm")
+
+MainTab:CreateToggle({
+    Name = "Auto Farm Coins",
+    CurrentValue = false,
+    Callback = function(v)
+        autoFarmEnabled = v
+    end
+})
+
+MainTab:CreateToggle({
+    Name = "Auto Reset",
+    CurrentValue = false,
+    Callback = function(v)
+        autoResetEnabled = v
+    end
+})
+
+MainTab:CreateSlider({
+    Name = "Farm Speed",
+    Range = { 5, 60 },
+    Increment = 1,
+    CurrentValue = farmSpeed,
+    Callback = function(v)
+        farmSpeed = v
+    end
+})
+
+local AntiTab = Window:CreateTab("Anti")
+
+AntiTab:CreateToggle({
+    Name = "Anti AFK",
+    CurrentValue = false,
+    Callback = function(v)
+        antiAFKEnabled = v
+        if v then
+            enableAntiAFK()
+        end
+    end
+})
+
+AntiTab:CreateButton({
+    Name = "Join Discord",
+    Callback = function()
+        if setclipboard then
+            setclipboard("https://discord.gg/fvWTbRZFTV")
+            Rayfield:Notify({
+                Title = "Discord",
+                Content = "Invite copied",
+                Duration = 3
+            })
+        end
+    end
+})
+
+Rayfield:Notify({
+    Title = "Loaded",
+    Content = "MM2 AutoFarm Ready",
+    Duration = 4
+})
